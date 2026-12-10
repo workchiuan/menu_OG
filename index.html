@@ -103,8 +103,7 @@ function getGid() {
       return;
     }
     S.groups = await api('listGroups', { ctx: S.ctx });
-    const cur = S.ctx && S.groups.find(g => g.open);
-    cur ? await openGroup(cur.groupId) : await showList();
+    await showList()
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
