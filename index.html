@@ -77,23 +77,34 @@ const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return (s >= 3
 const badge = g => g.open ? '<span class="tag ok">進行中</span>' : '<span class="tag">已結單</span>';
 const po = o => { try { const x = JSON.parse(o.opts || '{}'); return [x.s, x.i, x.h, o.note].filter(Boolean).join('・'); } catch (e) { return o.note || ''; } };
 
+function getGid() {
+  const direct = new URLSearchParams(location.search).get('gid');
+  if (direct) return direct;
+  const st = new URLSearchParams(location.search).get('liff.state');
+  if (st) {
+    const decoded = decodeURIComponent(st);
+    const q = decoded.includes('?') ? decoded.slice(decoded.indexOf('?')) : decoded;
+    return new URLSearchParams(q).get('gid') || '';
+  }
+  return '';
+}
+
 /* ---------- 啟動：LIFF 初始化與情境判斷 ---------- */
 (async () => {
   try {
     await liff.init({ liffId: LIFF_ID });
     if (!liff.isLoggedIn()) { liff.login(); return; }
-    await liff.getProfile();                          // 取得 displayName（伺服器端另以 token 驗證並寫入 Members）
+    await liff.getProfile();
     const c = liff.getContext() || {};
-    S.ctx = c.groupId || c.roomId || '';              // 群組/多人聊天室 → 綁定該聊天室；1 對 1 → 空字串
+    S.ctx = c.groupId || c.roomId || '';
+    const gid = getGid();
+    if (gid) {
+      await openGroup(gid);
+      return;
+    }
     S.groups = await api('listGroups', { ctx: S.ctx });
-    const cur = S.ctx && S.groups.find(g => g.open);  // 群組內自動進入進行中的團
+    const cur = S.ctx && S.groups.find(g => g.open);
     cur ? await openGroup(cur.groupId) : await showList();
-
-    // 放在畫面渲染完成後，才不會被 innerHTML 蓋掉
-    const dbg = document.createElement('pre');
-    dbg.style.cssText = 'margin:8px 12px;padding:8px;background:#000;color:#0f0;font-size:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all';
-    dbg.textContent = 'ctx: ' + JSON.stringify(c, null, 2);
-    $('#app').prepend(dbg);
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
