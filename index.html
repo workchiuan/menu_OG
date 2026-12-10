@@ -85,20 +85,15 @@ const po = o => { try { const x = JSON.parse(o.opts || '{}'); return [x.s, x.i, 
     await liff.getProfile();                          // 取得 displayName（伺服器端另以 token 驗證並寫入 Members）
     const c = liff.getContext() || {};
     S.ctx = c.groupId || c.roomId || '';              // 群組/多人聊天室 → 綁定該聊天室；1 對 1 → 空字串
-	
-	S.groups = await api('listGroups', { ctx: S.ctx });
-	const cur = S.ctx && S.groups.find(g => g.open);
-	cur ? await openGroup(cur.groupId) : await showList();
-
-	// 放在畫面渲染完成後，才不會被 innerHTML 蓋掉
-	const dbg = document.createElement('pre');
-	dbg.style.cssText = 'margin:8px 12px;padding:8px;background:#000;color:#0f0;font-size:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all';
-	dbg.textContent = 'ctx: ' + JSON.stringify(c, null, 2);
-	$('#app').prepend(dbg);
-	
     S.groups = await api('listGroups', { ctx: S.ctx });
     const cur = S.ctx && S.groups.find(g => g.open);  // 群組內自動進入進行中的團
-    cur ? openGroup(cur.groupId) : showList();
+    cur ? await openGroup(cur.groupId) : await showList();
+
+    // 放在畫面渲染完成後，才不會被 innerHTML 蓋掉
+    const dbg = document.createElement('pre');
+    dbg.style.cssText = 'margin:8px 12px;padding:8px;background:#000;color:#0f0;font-size:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all';
+    dbg.textContent = 'ctx: ' + JSON.stringify(c, null, 2);
+    $('#app').prepend(dbg);
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
