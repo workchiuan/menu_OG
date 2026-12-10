@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>揪團點餐</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{--bg:#fff7ed;--card:#fff;--tx:#1f2937;--sub:#6b7280;--pri:#f97316;--ln:#fde4cf;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#111827;--card:#1f2937;--tx:#f3f4f6;--sub:#9ca3af;--ln:#374151}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,"Noto Sans TC",sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:14px 16px;background:var(--pri);color:#fff}header h1{margin:2px 0;font-size:20px}header a{color:#fff;font-size:14px}
+nav{display:flex;background:var(--card);position:sticky;top:0;border-bottom:1px solid var(--ln);z-index:2}
+nav a{flex:1;text-align:center;padding:12px 0;color:var(--sub)}nav a.on{color:var(--pri);border-bottom:3px solid var(--pri);font-weight:700}
+main{padding:12px 12px 100px;display:flex;flex-direction:column;gap:10px}
+.card,.item{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px}.card{cursor:pointer}
+small{display:block;color:var(--sub)}.r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.step{display:flex;align-items:center;gap:10px}
+.step button{width:42px;height:42px;border-radius:50%;border:1px solid var(--pri);background:var(--card);color:var(--pri);font-size:22px}
+.step button:disabled{opacity:.3}
+.opt{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.opt input{flex:1;min-width:100px}
+input,select,textarea{font:inherit;padding:9px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--tx);max-width:100%}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--sub)}
+.btn,.btn2{display:block;width:100%;padding:13px;border-radius:12px;border:1px solid var(--pri);background:var(--pri);color:#fff;font-weight:700;font-size:16px;text-align:center}
+.btn2{background:var(--card);color:var(--pri)}.btn2.red{color:#dc2626;border-color:#dc2626}.btn:disabled{opacity:.4}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--ln);z-index:3}
+#bar .btn{width:auto;flex:1}#bar:empty{display:none}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#9ca3af;color:#fff;margin-left:6px}.tag.ok{background:#16a34a}
+.mask{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;color:#fff;z-index:9}
+.dlg{background:var(--card);color:var(--tx);padding:18px;border-radius:14px;width:80%;max-width:320px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111d;color:#fff;padding:10px 16px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none;z-index:10;max-width:90%}
+#toast.show{opacity:1}
+.sum{text-align:right;font-weight:700}.empty{text-align:center;color:var(--sub)}.x{border:0;background:none;color:#dc2626;font-size:18px}
+h3{margin:8px 0 0;font-size:15px;color:var(--sub)}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app"><p class="empty" style="margin-top:40vh">載入中…</p></div>
+<div id="toast"></div>
+<div class="mask" id="mask" hidden>處理中，請稍候…</div>
+
+<script>
+// 由 GAS doGet 注入；若改放靜態空間，請手動填入
+const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macros/s/AKfycbwPegfn0pU4GzHdavINRCLhWGVYTis9ia-qZET6b3xxucVHlt1C3N8VUrhQJlcueUMjSQ/exec';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SW = ['正常糖','少糖','半糖','微糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'], SP = ['不辣','小辣','中辣','大辣'];
+const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
+let timer, sending = false;
+
+/* ---------- 共用 ---------- */
+function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'show'; setTimeout(() => t.className = '', 2600); }
+// 呼叫 GAS：用 text/plain 避免 CORS 預檢；請求中顯示 loading 遮罩，防止重複點擊
+async function api(action, p = {}, quiet) {
+  if (!quiet) $('#mask').hidden = false;
+  try {
+    const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...p, action, token: liff.getAccessToken() }) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error); return j.data;
+  } catch (e) { toast(e.message === 'Failed to fetch' ? '網路連線失敗，請稍後再試' : e.message); throw e; }
+  finally { $('#mask').hidden = true; }
+}
+function ask(msg) { // 自製確認視窗（LIFF/iframe 內 confirm() 可能被擋）
+  return new Promise(ok => {
+    const d = document.createElement('div'); d.className = 'mask';
+    d.innerHTML = `<div class="dlg"><p>${esc(msg)}</p><div class="row"><button class="btn2">取消</button><button class="btn">確定</button></div></div>`;
+    document.body.append(d); const [a, b] = d.querySelectorAll('button');
+    a.onclick = () => { d.remove(); ok(false); }; b.onclick = () => { d.remove(); ok(true); };
+  });
+}
+const fmt = ms => new Date(ms).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const toLocal = ms => new Date(ms - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const badge = g => g.open ? '<span class="tag ok">進行中</span>' : '<span class="tag">已結單</span>';
+const po = o => { try { const x = JSON.parse(o.opts || '{}'); return [x.s, x.i, x.h, o.note].filter(Boolean).join('・'); } catch (e) { return o.note || ''; } };
+
+/* ---------- 啟動：LIFF 初始化與情境判斷 ---------- */
+(async () => {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    await liff.getProfile();                          // 取得 displayName（伺服器端另以 token 驗證並寫入 Members）
+    const c = liff.getContext() || {};
+    S.ctx = c.groupId || c.roomId || '';              // 群組/多人聊天室 → 綁定該聊天室；1 對 1 → 空字串
+    S.groups = await api('listGroups', { ctx: S.ctx });
+    const cur = S.ctx && S.groups.find(g => g.open);  // 群組內自動進入進行中的團
+    cur ? openGroup(cur.groupId) : showList();
+  } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
+})();
+
+/* ---------- 團購清單 ---------- */
+async function showList() {
+  clearInterval(timer); S.g = null; S.groups = await api('listGroups', { ctx: S.ctx });
+  $('#app').innerHTML = `<header><h1>🍱 揪團點餐</h1><small style="color:#fff">${S.ctx ? '本聊天室的團購' : '我的團購'}</small></header><main>`
+    + (S.groups.map(g => `<div class="card" onclick="openGroup('${g.groupId}')"><b>${esc(g.store)}</b>${badge(g)}<small>主揪 ${esc(g.ownerName)}・截止 ${fmt(g.deadline)}</small></div>`).join('') || '<p class="empty">目前沒有團購</p>')
+    + `<button class="btn" onclick="showCreate()">＋ 開新團</button></main>`;
+}
+
+/* ---------- 團購頁 ---------- */
+async function openGroup(id, tab) {
+  const d = await api('getGroup', { groupId: id });
+  S.g = d.group; S.menu = d.menu; S.orders = d.orders; S.cart = {}; S.tab = tab || 'order';
+  d.orders.filter(o => o.userId === S.g.me).forEach(o => { let x = {}; try { x = JSON.parse(o.opts || '{}'); } catch (e) {} S.cart[o.itemId] = { qty: o.qty, ...x, note: o.note }; });
+  renderGroup(); clearInterval(timer); timer = setInterval(tick, 1000);
+}
+function renderGroup() {
+  const g = S.g, tabs = [['order', '點餐'], ['mine', '我的'], ['stat', '統計']].concat(g.isOwner ? [['mgr', '管理']] : []);
+  $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>${esc(g.store)}</h1><div>${badge(g)} <span id="cd"></span></div></header>
+  <nav>${tabs.map(([k, n]) => `<a class="${S.tab === k ? 'on' : ''}" onclick="S.tab='${k}';renderGroup()">${n}</a>`).join('')}</nav><main id="body"></main><div id="bar"></div>`;
+  ({ order: rOrder, mine: rMine, stat: rStat, mgr: rMgr })[S.tab](); tick();
+}
+function tick() { // 倒數；時間到自動鎖定
+  const g = S.g; if (!g) return; const left = g.deadline - Date.now();
+  if (g.open && left <= 0) { g.open = false; renderGroup(); return; }
+  const el = $('#cd'); if (el) el.textContent = g.open ? '剩 ' + dur(left) : '';
+}
+
+/* 點餐 */
+const sel = (id, k, label, arr, c) => `<select ${S.g.open ? '' : 'disabled'} onchange="S.cart['${id}'].${k}=this.value"><option value="">${label}</option>${arr.map(x => `<option ${c[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+function rOrder() {
+  const dis = !S.g.open ? 'disabled' : '';
+  $('#body').innerHTML = S.menu.map(m => { const c = S.cart[m.id] || { qty: 0 };
+    return `<div class="item"><div class="r"><div><b>${esc(m.name)}</b><small>$${m.price}</small></div>
+    <div class="step"><button ${dis} onclick="chg('${m.id}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${m.id}',1)">＋</button></div></div>
+    ${c.qty ? `<div class="opt">${sel(m.id, 's', '甜度', SW, c)}${sel(m.id, 'i', '冰塊', IC, c)}${sel(m.id, 'h', '辣度', SP, c)}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
+  const t = Object.entries(S.cart).reduce((a, [id, c]) => a + c.qty * S.menu.find(m => m.id === id).price, 0), had = S.orders.some(o => o.userId === S.g.me);
+  $('#bar').innerHTML = `<b>合計 $${t}</b><button class="btn" id="sub" ${S.g.open ? '' : 'disabled'} onclick="submit()">${S.g.open ? (had ? '更新訂單' : '送出訂單') : '已截止'}</button>`;
+}
+function chg(id, d) { const c = S.cart[id] || (S.cart[id] = { qty: 0 }); c.qty = Math.max(0, Math.min(99, c.qty + d)); if (!c.qty) delete S.cart[id]; rOrder(); }
+const cartItems = () => Object.entries(S.cart).map(([itemId, c]) => ({ itemId, qty: c.qty, opts: JSON.stringify({ s: c.s || '', i: c.i || '', h: c.h || '' }), note: c.note || '' }));
+async function save(items, msg) {
+  if (sending) return; sending = true;                // 防止重複送單
+  try { await api('saveOrder', { groupId: S.g.groupId, items }); toast(msg); await openGroup(S.g.groupId, 'mine'); }
+  catch (e) {} finally { sending = false; }
+}
+async function submit() {
+  const items = cartItems(), had = S.orders.some(o => o.userId === S.g.me);
+  if (!items.length && !had) return toast('請先選擇品項');
+  if (!items.length && !await ask('確定取消整筆訂單？')) return;
+  save(items, items.length ? '✅ 訂單已送出' : '已取消訂單');
+}
+
+/* 我的訂單 */
+function rMine() {
+  const my = S.orders.filter(o => o.userId === S.g.me), t = my.reduce((a, o) => a + o.price * o.qty, 0), op = S.g.open;
+  $('#bar').innerHTML = '';
+  $('#body').innerHTML = my.length ? my.map(o => `<div class="item"><div class="r"><div><b>${esc(o.itemName)} ×${o.qty}</b><small>${esc(po(o))}</small></div><div>$${o.price * o.qty} ${op ? `<button class="x" onclick="rmMine('${o.itemId}')">✕</button>` : ''}</div></div></div>`).join('')
+    + `<div class="sum">小計 $${t}</div>` + (op ? `<button class="btn2" onclick="S.tab='order';renderGroup()">修改數量／備註</button><button class="btn2 red" onclick="cancelAll()">取消整筆訂單</button>` : '<p class="empty">已結單，無法修改</p>')
+    : '<p class="empty">你還沒點餐</p>';
+}
+async function rmMine(id) { delete S.cart[id]; save(cartItems(), '已移除品項'); }
+async function cancelAll() { if (await ask('確定取消整筆訂單？')) save([], '已取消訂單'); }
+
+/* 統計（依品項 / 依人名） */
+function rStat() {
+  $('#bar').innerHTML = ''; const o = S.orders, ow = S.g.isOwner, by = {}, pp = {};
+  o.forEach(r => {
+    const b = by[r.itemName] = by[r.itemName] || { q: 0, a: 0, w: [] }; b.q += r.qty; b.a += r.qty * r.price; b.w.push(r.userName + '×' + r.qty + (po(r) ? '（' + po(r) + '）' : ''));
+    const p = pp[r.userId] = pp[r.userId] || { n: r.userName, a: 0, l: [], paid: r.paid }; p.a += r.qty * r.price; p.l.push(r);
+  });
+  const all = o.reduce((a, r) => a + r.qty * r.price, 0), cnt = o.reduce((a, r) => a + r.qty, 0);
+  $('#body').innerHTML = !o.length ? '<p class="empty">尚無訂單</p>' : `<div class="sum">共 ${cnt} 份・$${all}</div><h3>依品項（向店家訂餐用）</h3>`
+    + Object.entries(by).map(([n, b]) => `<div class="item"><div class="r"><b>${esc(n)} ×${b.q}</b><b>$${b.a}</b></div><small>${esc(b.w.join('、'))}</small></div>`).join('')
+    + '<h3>依人名（收款用）</h3>' + Object.entries(pp).map(([u, p]) => `<div class="item"><div class="r"><b>${esc(p.n)}</b><span>$${p.a} ${ow ? `<input type="checkbox" ${p.paid ? 'checked' : ''} onchange="pay('${u}',this.checked)"> 已付` : (p.paid ? '✅已付' : '')}</span></div>`
+      + p.l.map(r => `<small>${esc(r.itemName)}×${r.qty} ${esc(po(r))} ${ow ? `<button class="x" onclick="rmLine('${r.orderId}')">✕</button>` : ''}</small>`).join('') + '</div>').join('');
+}
+async function pay(u, v) { await api('setPaid', { groupId: S.g.groupId, userId: u, paid: v }, true); S.orders.forEach(o => { if (o.userId === u) o.paid = v; }); }
+async function rmLine(id) { if (await ask('刪除這個品項？')) { await api('removeLine', { orderId: id }); openGroup(S.g.groupId, 'stat'); } }
+
+/* 管理（主揪） */
+function rMgr() {
+  const g = S.g; $('#bar').innerHTML = '';
+  $('#body').innerHTML = `<label>店家<input id="st" value="${esc(g.store)}"></label><label>截止時間<input id="dl" type="datetime-local" value="${toLocal(g.deadline)}"></label>
+  <button class="btn" onclick="updG()">儲存修改</button>
+  ${g.open ? '<button class="btn2" onclick="closeG()">🔒 立即結單</button>' : '<button class="btn2" onclick="reopenG()">🔓 重新開放（採用上方截止時間）</button>'}
+  <button class="btn2" onclick="showCreate({store:S.g.store,menu:S.menu})">🔁 重新開團（沿用此菜單）</button>
+  <button class="btn2 red" onclick="delG()">🗑 刪除整個團購</button>`;
+}
+const dlv = () => new Date($('#dl').value).getTime();
+async function updG() { await api('updateGroup', { groupId: S.g.groupId, store: $('#st').value, deadline: dlv() }); toast('已儲存'); openGroup(S.g.groupId, 'mgr'); }
+async function closeG() { if (await ask('結單後團員無法再修改，確定？')) { await api('closeGroup', { groupId: S.g.groupId }); openGroup(S.g.groupId, 'stat'); } }
+async function reopenG() { await api('reopenGroup', { groupId: S.g.groupId, deadline: dlv() }); openGroup(S.g.groupId, 'order'); }
+async function delG() { if (await ask('會一併刪除所有訂單，確定？')) { await api('deleteGroup', { groupId: S.g.groupId }); showList(); } }
+
+/* ---------- 開團 ---------- */
+const m2t = menu => (menu || []).map(m => m.name + ' ' + m.price).join('\n');
+const t2m = t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.+?)[\s:：,，$]*\$?(\d+)\s*元?$/); return m ? { name: m[1].trim(), price: +m[2] } : null; }).filter(Boolean);
+function showCreate(pre = {}) {
+  clearInterval(timer); S.g = null; const hist = (S.groups || []).filter(g => g.isOwner && g.menu);
+  $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>開新團</h1></header><main>
+  <label>店家名稱<input id="st" maxlength="40" value="${esc(pre.store || '')}"></label>
+  <label>截止時間<input id="dl" type="datetime-local" value="${toLocal(Date.now() + 36e5)}"></label>
+  ${hist.length ? `<label>沿用歷史菜單<select onchange="useHist(this.value)"><option value="">— 選擇 —</option>${hist.map((g, i) => `<option value="${i}">${esc(g.store)}（${fmt(g.deadline)}）</option>`).join('')}</select></label>` : ''}
+  <label>菜單（每行：品名 價格）<textarea id="mn" rows="9" placeholder="珍珠奶茶 55&#10;雞腿便當 100">${esc(m2t(pre.menu))}</textarea></label>
+  <div class="row"><button class="btn2" onclick="aiText()">✨ AI 整理文字</button><label class="btn2" style="color:var(--pri);font-size:16px">📷 AI 辨識圖片<input type="file" accept="image/*" hidden onchange="aiImg(this)"></label></div>
+  <button class="btn" onclick="doCreate()">開團</button></main>`;
+  window._h = hist;
+}
+const useHist = i => { if (i !== '') { $('#mn').value = m2t(window._h[i].menu); if (!$('#st').value) $('#st').value = window._h[i].store; } };
+async function aiText() { const t = $('#mn').value.trim(); if (!t) return toast('請先貼上菜單文字'); $('#mn').value = m2t(await api('parseMenu', { text: t })); toast('已整理，請確認價格'); }
+function img2b64(f) { return new Promise(ok => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .8).split(',')[1]); }; im.src = URL.createObjectURL(f); }); }
+async function aiImg(inp) { if (!inp.files[0]) return; $('#mn').value = m2t(await api('parseMenu', { image: await img2b64(inp.files[0]), mime: 'image/jpeg' })); toast('已辨識，請確認價格'); }
+async function doCreate() {
+  const menu = t2m($('#mn').value), dl = new Date($('#dl').value).getTime();
+  if (!$('#st').value.trim()) return toast('請輸入店家名稱');
+  if (!(dl > Date.now())) return toast('截止時間必須晚於現在');
+  if (!menu.length) return toast('菜單格式有誤，請用「品名 價格」每行一項');
+  const r = await api('createGroup', { ctx: S.ctx, store: $('#st').value, deadline: dl, menu });
+  S.groups = null; toast('🎉 開團成功'); openGroup(r.groupId);
+}
+</script>
+</body>
+</html>
