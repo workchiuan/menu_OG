@@ -47,7 +47,7 @@ const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macr
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SW = ['正常糖','少糖','半糖','微糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'], SP = ['不辣','小辣','中辣','大辣'];
+const SW = ['正常糖','少糖','半糖','微糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
 const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
 let timer, sending = false;
 
@@ -141,7 +141,7 @@ function rOrder() {
   $('#body').innerHTML = S.menu.map(m => { const c = S.cart[m.id] || { qty: 0 };
     return `<div class="item"><div class="r"><div><b>${esc(m.name)}</b><small>$${m.price}</small></div>
     <div class="step"><button ${dis} onclick="chg('${m.id}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${m.id}',1)">＋</button></div></div>
-    ${c.qty ? `<div class="opt">${sel(m.id, 's', '甜度', SW, c)}${sel(m.id, 'i', '冰塊', IC, c)}${sel(m.id, 'h', '辣度', SP, c)}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
+    ${c.qty ? `<div class="opt">${sel(m.id, 's', '甜度', SW, c)}${sel(m.id, 'i', '冰塊', IC, c)}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
   const t = Object.entries(S.cart).reduce((a, [id, c]) => a + c.qty * S.menu.find(m => m.id === id).price, 0), had = S.orders.some(o => o.userId === S.g.me);
   $('#bar').innerHTML = `<b>合計 $${t}</b><button class="btn" id="sub" ${S.g.open ? '' : 'disabled'} onclick="submit()">${S.g.open ? (had ? '更新訂單' : '送出訂單') : '已截止'}</button>`;
 }
