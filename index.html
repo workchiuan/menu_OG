@@ -84,6 +84,13 @@ const po = o => { try { const x = JSON.parse(o.opts || '{}'); return [x.s, x.i, 
     if (!liff.isLoggedIn()) { liff.login(); return; }
     await liff.getProfile();                          // 取得 displayName（伺服器端另以 token 驗證並寫入 Members）
     const c = liff.getContext() || {};
+	
+	// 暫時在畫面上顯示 context 內容（測試完可移除）
+	const dbg = document.createElement('pre');
+	dbg.style.cssText = 'margin:8px 12px;padding:8px;background:#000;color:#0f0;font-size:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all';
+	dbg.textContent = 'ctx: ' + JSON.stringify(c, null, 2);
+	$('#app').prepend(dbg);
+	
     S.ctx = c.groupId || c.roomId || '';              // 群組/多人聊天室 → 綁定該聊天室；1 對 1 → 空字串
     S.groups = await api('listGroups', { ctx: S.ctx });
     const cur = S.ctx && S.groups.find(g => g.open);  // 群組內自動進入進行中的團
