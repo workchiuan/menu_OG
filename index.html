@@ -46,14 +46,14 @@ h3{margin:8px 0 0;font-size:15px;color:var(--sub)}[hidden]{display:none!importan
 const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macros/s/AKfycbwPegfn0pU4GzHdavINRCLhWGVYTis9ia-qZET6b3xxucVHlt1C3N8VUrhQJlcueUMjSQ/exec';
 
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
 const SW = ['正常糖','少糖','半糖','微糖','一分糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
 const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
 let timer, sending = false;
 
 /* ---------- 共用 ---------- */
 function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'show'; setTimeout(() => t.className = '', 2600); }
-// 呼叫 GAS：用 text/plain 避免 CORS 預檢；請求中顯示 loading 遮罩，防止重複點擊
+
 async function api(action, p = {}, quiet) {
   if (!quiet) $('#mask').hidden = false;
   try {
@@ -63,26 +63,8 @@ async function api(action, p = {}, quiet) {
   } catch (e) { toast(e.message === 'Failed to fetch' ? '網路連線失敗，請稍後再試' : e.message); throw e; }
   finally { $('#mask').hidden = true; }
 }
-function ask(msg) { // 自製確認視窗（LIFF/iframe 內 confirm() 可能被擋）
-const groupUrl = gid => `https://liff.line.me/${LIFF_ID}?gid=${encodeURIComponent(gid)}`;
 
-async function copyText(txt, okMsg = '已複製到剪貼簿') {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(txt);
-      toast(okMsg);
-      return;
-    }
-  } catch (e) {}
-  const ta = document.createElement('textarea');
-  ta.value = txt;
-  ta.style.cssText = 'position:fixed;opacity:0';
-  document.body.append(ta);
-  ta.select();
-  document.execCommand('copy');
-  ta.remove();
-  toast(okMsg);
-}
+function ask(msg) {
   return new Promise(ok => {
     const d = document.createElement('div'); d.className = 'mask';
     d.innerHTML = `<div class="dlg"><p>${esc(msg)}</p><div class="row"><button class="btn2">取消</button><button class="btn">確定</button></div></div>`;
@@ -90,6 +72,52 @@ async function copyText(txt, okMsg = '已複製到剪貼簿') {
     a.onclick = () => { d.remove(); ok(false); }; b.onclick = () => { d.remove(); ok(true); };
   });
 }
+
+const groupUrl = gid => `https://liff.line.me/${LIFF_ID}?gid=${encodeURIComponent(gid)}`;
+
+async function copyText(txt, okMsg = '已複製到剪貼簿') {
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      ok = true;
+    }
+  } catch (e) {}
+
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:10px;top:10px;width:1px;height:1px;font-size:16px';
+      document.body.append(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, txt.length);
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch (e) {}
+  }
+
+  if (ok) {
+    toast(okMsg);
+    return;
+  }
+
+  const d = document.createElement('div');
+  d.className = 'mask';
+  d.innerHTML = `<div class="dlg" style="width:88%;max-width:360px">
+    <h3 style="margin:0 0 8px;color:var(--tx)">請長按或點選下方文字複製</h3>
+    <textarea readonly rows="6" style="width:100%;margin-bottom:10px;font-size:14px">${esc(txt)}</textarea>
+    <button class="btn" onclick="this.closest('.mask').remove()">關閉</button>
+  </div>`;
+  document.body.append(d);
+  const box = d.querySelector('textarea');
+  box.focus();
+  box.select();
+  box.setSelectionRange(0, txt.length);
+}
+
 const fmt = ms => new Date(ms).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const toLocal = ms => new Date(ms - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
@@ -122,7 +150,7 @@ function getGid() {
       return;
     }
     S.groups = await api('listGroups', { ctx: S.ctx });
-    await showList()
+    await showList();
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
@@ -142,7 +170,6 @@ async function showList() {
         : '')
     + `</main>`;
 }
-
 
 /* ---------- 團購頁 ---------- */
 async function openGroup(id, tab) {
@@ -164,7 +191,7 @@ function renderGroup() {
   <nav>${tabs.map(([k, n]) => `<a class="${S.tab === k ? 'on' : ''}" onclick="S.tab='${k}';renderGroup()">${n}</a>`).join('')}</nav><main id="body"></main><div id="bar"></div>`;
   ({ order: rOrder, mine: rMine, stat: rStat, mgr: rMgr })[S.tab](); tick();
 }
-function tick() { // 倒數；時間到自動鎖定
+function tick() {
   const g = S.g; if (!g) return; const left = g.deadline - Date.now();
   if (g.open && left <= 0) { g.open = false; renderGroup(); return; }
   const el = $('#cd'); if (el) el.textContent = g.open ? '剩 ' + dur(left) : '';
@@ -177,14 +204,14 @@ function rOrder() {
   $('#body').innerHTML = S.menu.map(m => { const c = S.cart[m.id] || { qty: 0 };
     return `<div class="item"><div class="r"><div><b>${esc(m.name)}</b><small>$${m.price}</small></div>
     <div class="step"><button ${dis} onclick="chg('${m.id}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${m.id}',1)">＋</button></div></div>
-    ${c.qty ? `<div class="opt">${sel(m.id, 's', '甜度', SW, c)}${sel(m.id, 'i', '冰塊', IC, c)}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
+    ${c.qty ? `<div class="opt">${S.g.isDrink ? sel(m.id, 's', '甜度', SW, c) + sel(m.id, 'i', '冰塊', IC, c) : ''}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
   const t = Object.entries(S.cart).reduce((a, [id, c]) => a + c.qty * S.menu.find(m => m.id === id).price, 0), had = S.orders.some(o => o.userId === S.g.me);
   $('#bar').innerHTML = `<b>合計 $${t}</b><button class="btn" id="sub" ${S.g.open ? '' : 'disabled'} onclick="submit()">${S.g.open ? (had ? '更新訂單' : '送出訂單') : '已截止'}</button>`;
 }
 function chg(id, d) { const c = S.cart[id] || (S.cart[id] = { qty: 0 }); c.qty = Math.max(0, Math.min(99, c.qty + d)); if (!c.qty) delete S.cart[id]; rOrder(); }
 const cartItems = () => Object.entries(S.cart).map(([itemId, c]) => ({ itemId, qty: c.qty, opts: JSON.stringify({ s: c.s || '', i: c.i || '', h: c.h || '' }), note: c.note || '' }));
 async function save(items, msg) {
-  if (sending) return; sending = true;                // 防止重複送單
+  if (sending) return; sending = true;
   try { await api('saveOrder', { groupId: S.g.groupId, items }); toast(msg); await openGroup(S.g.groupId, 'mine'); }
   catch (e) {} finally { sending = false; }
 }
@@ -213,17 +240,14 @@ function rStat() {
 
   o.forEach(r => {
     const optStr = po(r);
-    // 畫面顯示用（依品項彙總）
     const b = by[r.itemName] = by[r.itemName] || { q: 0, a: 0, w: [] };
     b.q += r.qty; b.a += r.qty * r.price;
     b.w.push(r.userName + '×' + r.qty + (optStr ? '（' + optStr + '）' : ''));
 
-    // 複製給店家用（依「品名 + 客製選項/備註」合併數量）
     const sk = r.itemName + '||' + optStr;
     const sm = shopMap[sk] = shopMap[sk] || { name: r.itemName, opt: optStr, q: 0, a: 0 };
     sm.q += r.qty; sm.a += r.qty * r.price;
 
-    // 依人名（收款用）
     const p = pp[r.userId] = pp[r.userId] || { n: r.userName, a: 0, l: [], paid: !!r.paid };
     p.a += r.qty * r.price; p.l.push(r);
   });
@@ -231,7 +255,6 @@ function rStat() {
   const all = o.reduce((a, r) => a + r.qty * r.price, 0);
   const cnt = o.reduce((a, r) => a + r.qty, 0);
 
-  // 組合複製給店家的文字
   const shopLines = Object.values(shopMap).map(x =>
     `• ${x.name}${x.opt ? '（' + x.opt + '）' : ''} ×${x.q}（$${x.a}）`
   );
@@ -239,7 +262,6 @@ function rStat() {
     + shopLines.join('\n')
     + `\n──────────\n總數量：${cnt} 份\n總金額：$${all}`;
 
-  // 未付款排前面，已付款排後面
   const sortedPeople = Object.entries(pp).sort((a, b) => Number(a[1].paid) - Number(b[1].paid));
 
   $('#body').innerHTML = !o.length
@@ -267,10 +289,16 @@ function rStat() {
 }
 
 async function pay(u, v) {
-  // 先更新前端狀態並立刻重繪（立即出現刪除線並往下排），背景同步寫入試算表
   S.orders.forEach(o => { if (o.userId === u) o.paid = v; });
   rStat();
   await api('setPaid', { groupId: S.g.groupId, userId: u, paid: v }, true);
+}
+
+async function rmLine(id) {
+  if (await ask('刪除這個品項？')) {
+    await api('removeLine', { orderId: id });
+    openGroup(S.g.groupId, 'stat');
+  }
 }
 
 /* 管理（主揪） */
@@ -279,7 +307,7 @@ function rMgr() {
   $('#body').innerHTML = `<label>店家<input id="st" value="${esc(g.store)}"></label><label>截止時間<input id="dl" type="datetime-local" value="${toLocal(g.deadline)}"></label>
   <button class="btn" onclick="updG()">儲存修改</button>
   ${g.open ? '<button class="btn2" onclick="closeG()">🔒 立即結單</button>' : '<button class="btn2" onclick="reopenG()">🔓 重新開放（採用上方截止時間）</button>'}
-  <button class="btn2" onclick="showCreate({store:S.g.store,menu:S.menu})">🔁 重新開團（沿用此菜單）</button>
+  <button class="btn2" onclick="showCreate({store:S.g.store,menu:S.menu,isDrink:S.g.isDrink})">🔁 重新開團（沿用此菜單）</button>
   <button class="btn2 red" onclick="delG()">🗑 刪除整個團購</button>`;
 }
 const dlv = () => new Date($('#dl').value).getTime();
@@ -295,14 +323,26 @@ function showCreate(pre = {}) {
   clearInterval(timer); S.g = null; const hist = (S.groups || []).filter(g => g.isOwner && g.menu);
   $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>開新團</h1></header><main>
   <label>店家名稱<input id="st" maxlength="40" value="${esc(pre.store || '')}"></label>
+  <label class="item" style="flex-direction:row;align-items:center;gap:10px;cursor:pointer;color:var(--tx);font-weight:700">
+    <input type="checkbox" id="isDrk" style="width:20px;height:20px;accent-color:var(--pri)" ${pre.isDrink ? 'checked' : ''}>
+    <span>🧋 這是飲料團（開啟甜度／冰塊選項）</span>
+  </label>
   <label>截止時間<input id="dl" type="datetime-local" value="${toLocal(Date.now() + 36e5)}"></label>
   ${hist.length ? `<label>沿用歷史菜單<select onchange="useHist(this.value)"><option value="">— 選擇 —</option>${hist.map((g, i) => `<option value="${i}">${esc(g.store)}（${fmt(g.deadline)}）</option>`).join('')}</select></label>` : ''}
-  <label>菜單（每行：品名 價格）<textarea id="mn" rows="9" placeholder="珍珠奶茶 55&#10;雞腿便當 100">${esc(m2t(pre.menu))}</textarea></label>
+  <label>菜單（每行：品名 價格）<textarea id="mn" rows="9" placeholder="珍珠奶茶 55
+雞腿便當 100">${esc(m2t(pre.menu))}</textarea></label>
   <div class="row"><button class="btn2" onclick="aiText()">✨ AI 整理文字</button><label class="btn2" style="color:var(--pri);font-size:16px">📷 AI 辨識圖片<input type="file" accept="image/*" hidden onchange="aiImg(this)"></label></div>
   <button class="btn" onclick="doCreate()">開團</button></main>`;
   window._h = hist;
 }
-const useHist = i => { if (i !== '') { $('#mn').value = m2t(window._h[i].menu); if (!$('#st').value) $('#st').value = window._h[i].store; } };
+const useHist = i => {
+  if (i !== '') {
+    const h = window._h[i];
+    $('#mn').value = m2t(h.menu);
+    if (!$('#st').value) $('#st').value = h.store;
+    $('#isDrk').checked = !!h.isDrink;
+  }
+};
 async function aiText() { const t = $('#mn').value.trim(); if (!t) return toast('請先貼上菜單文字'); $('#mn').value = m2t(await api('parseMenu', { text: t })); toast('已整理，請確認價格'); }
 function img2b64(f) { return new Promise(ok => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .8).split(',')[1]); }; im.src = URL.createObjectURL(f); }); }
 async function aiImg(inp) { if (!inp.files[0]) return; $('#mn').value = m2t(await api('parseMenu', { image: await img2b64(inp.files[0]), mime: 'image/jpeg' })); toast('已辨識，請確認價格'); }
@@ -311,7 +351,7 @@ async function doCreate() {
   if (!$('#st').value.trim()) return toast('請輸入店家名稱');
   if (!(dl > Date.now())) return toast('截止時間必須晚於現在');
   if (!menu.length) return toast('菜單格式有誤，請用「品名 價格」每行一項');
-  const r = await api('createGroup', { ctx: S.ctx, store: $('#st').value, deadline: dl, menu });
+  const r = await api('createGroup', { ctx: S.ctx, store: $('#st').value, deadline: dl, menu, isDrink: $('#isDrk').checked });
   S.groups = null; toast('🎉 開團成功'); openGroup(r.groupId);
 }
 </script>
