@@ -47,7 +47,7 @@ const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macr
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SW = ['正常糖','少糖','半糖','微糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
+const SW = ['正常糖','少糖','半糖','微糖','一分糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
 const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
 let timer, sending = false;
 
@@ -64,6 +64,25 @@ async function api(action, p = {}, quiet) {
   finally { $('#mask').hidden = true; }
 }
 function ask(msg) { // 自製確認視窗（LIFF/iframe 內 confirm() 可能被擋）
+const groupUrl = gid => `https://liff.line.me/${LIFF_ID}?gid=${encodeURIComponent(gid)}`;
+
+async function copyText(txt, okMsg = '已複製到剪貼簿') {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      toast(okMsg);
+      return;
+    }
+  } catch (e) {}
+  const ta = document.createElement('textarea');
+  ta.value = txt;
+  ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+  toast(okMsg);
+}
   return new Promise(ok => {
     const d = document.createElement('div'); d.className = 'mask';
     d.innerHTML = `<div class="dlg"><p>${esc(msg)}</p><div class="row"><button class="btn2">取消</button><button class="btn">確定</button></div></div>`;
@@ -134,7 +153,14 @@ async function openGroup(id, tab) {
 }
 function renderGroup() {
   const g = S.g, tabs = [['order', '點餐'], ['mine', '我的'], ['stat', '統計']].concat(g.isOwner ? [['mgr', '管理']] : []);
-  $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>${esc(g.store)}</h1><div>${badge(g)} <span id="cd"></span></div></header>
+  $('#app').innerHTML = `<header>
+    <div class="r">
+      <a onclick="showList()">‹ 返回</a>
+      <button class="btn2" style="width:auto;padding:4px 10px;font-size:13px;border-color:#fff" onclick="copyText(groupUrl('${g.groupId}'),'已複製本團連結，可貼到群組分享')">🔗 複製本團連結</button>
+    </div>
+    <h1>${esc(g.store)}</h1>
+    <div>${badge(g)} <span id="cd"></span></div>
+  </header>
   <nav>${tabs.map(([k, n]) => `<a class="${S.tab === k ? 'on' : ''}" onclick="S.tab='${k}';renderGroup()">${n}</a>`).join('')}</nav><main id="body"></main><div id="bar"></div>`;
   ({ order: rOrder, mine: rMine, stat: rStat, mgr: rMgr })[S.tab](); tick();
 }
@@ -182,19 +208,70 @@ async function cancelAll() { if (await ask('確定取消整筆訂單？')) save(
 
 /* 統計（依品項 / 依人名） */
 function rStat() {
-  $('#bar').innerHTML = ''; const o = S.orders, ow = S.g.isOwner, by = {}, pp = {};
+  $('#bar').innerHTML = '';
+  const o = S.orders, ow = S.g.isOwner, by = {}, pp = {}, shopMap = {};
+
   o.forEach(r => {
-    const b = by[r.itemName] = by[r.itemName] || { q: 0, a: 0, w: [] }; b.q += r.qty; b.a += r.qty * r.price; b.w.push(r.userName + '×' + r.qty + (po(r) ? '（' + po(r) + '）' : ''));
-    const p = pp[r.userId] = pp[r.userId] || { n: r.userName, a: 0, l: [], paid: r.paid }; p.a += r.qty * r.price; p.l.push(r);
+    const optStr = po(r);
+    // 畫面顯示用（依品項彙總）
+    const b = by[r.itemName] = by[r.itemName] || { q: 0, a: 0, w: [] };
+    b.q += r.qty; b.a += r.qty * r.price;
+    b.w.push(r.userName + '×' + r.qty + (optStr ? '（' + optStr + '）' : ''));
+
+    // 複製給店家用（依「品名 + 客製選項/備註」合併數量）
+    const sk = r.itemName + '||' + optStr;
+    const sm = shopMap[sk] = shopMap[sk] || { name: r.itemName, opt: optStr, q: 0, a: 0 };
+    sm.q += r.qty; sm.a += r.qty * r.price;
+
+    // 依人名（收款用）
+    const p = pp[r.userId] = pp[r.userId] || { n: r.userName, a: 0, l: [], paid: !!r.paid };
+    p.a += r.qty * r.price; p.l.push(r);
   });
-  const all = o.reduce((a, r) => a + r.qty * r.price, 0), cnt = o.reduce((a, r) => a + r.qty, 0);
-  $('#body').innerHTML = !o.length ? '<p class="empty">尚無訂單</p>' : `<div class="sum">共 ${cnt} 份・$${all}</div><h3>依品項（向店家訂餐用）</h3>`
-    + Object.entries(by).map(([n, b]) => `<div class="item"><div class="r"><b>${esc(n)} ×${b.q}</b><b>$${b.a}</b></div><small>${esc(b.w.join('、'))}</small></div>`).join('')
-    + '<h3>依人名（收款用）</h3>' + Object.entries(pp).map(([u, p]) => `<div class="item"><div class="r"><b>${esc(p.n)}</b><span>$${p.a} ${ow ? `<input type="checkbox" ${p.paid ? 'checked' : ''} onchange="pay('${u}',this.checked)"> 已付` : (p.paid ? '✅已付' : '')}</span></div>`
-      + p.l.map(r => `<small>${esc(r.itemName)}×${r.qty} ${esc(po(r))} ${ow ? `<button class="x" onclick="rmLine('${r.orderId}')">✕</button>` : ''}</small>`).join('') + '</div>').join('');
+
+  const all = o.reduce((a, r) => a + r.qty * r.price, 0);
+  const cnt = o.reduce((a, r) => a + r.qty, 0);
+
+  // 組合複製給店家的文字
+  const shopLines = Object.values(shopMap).map(x =>
+    `• ${x.name}${x.opt ? '（' + x.opt + '）' : ''} ×${x.q}（$${x.a}）`
+  );
+  window._shopCopyText = `【${S.g.store}】訂餐明細\n`
+    + shopLines.join('\n')
+    + `\n──────────\n總數量：${cnt} 份\n總金額：$${all}`;
+
+  // 未付款排前面，已付款排後面
+  const sortedPeople = Object.entries(pp).sort((a, b) => Number(a[1].paid) - Number(b[1].paid));
+
+  $('#body').innerHTML = !o.length
+    ? '<p class="empty">尚無訂單</p>'
+    : `<div class="r">
+        <div class="sum" style="text-align:left">共 ${cnt} 份・$${all}</div>
+        <button class="btn2" style="width:auto;padding:6px 12px;font-size:14px" onclick="copyText(window._shopCopyText,'已複製訂餐明細')">📋 複製訂單給店家</button>
+      </div>
+      <h3>依品項（向店家訂餐用）</h3>`
+      + Object.entries(by).map(([n, b]) => `<div class="item"><div class="r"><b>${esc(n)} ×${b.q}</b><b>$${b.a}</b></div><small>${esc(b.w.join('、'))}</small></div>`).join('')
+      + '<h3>依人名（收款用）</h3>'
+      + sortedPeople.map(([u, p]) => {
+        const doneStyle = p.paid ? 'opacity:.55;text-decoration:line-through' : '';
+        return `<div class="item" style="${p.paid ? 'opacity:.65' : ''}">
+          <div class="r">
+            <b style="${doneStyle}">${esc(p.n)}</b>
+            <span>
+              <span style="${doneStyle}">$${p.a}</span>
+              ${ow ? ` <label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;margin-left:6px;cursor:pointer"><input type="checkbox" ${p.paid ? 'checked' : ''} onchange="pay('${u}',this.checked)"> 已付</label>` : (p.paid ? ' ✅已付' : '')}
+            </span>
+          </div>`
+          + p.l.map(r => `<small style="${doneStyle}">${esc(r.itemName)}×${r.qty} ${esc(po(r))} ${ow ? `<button class="x" onclick="rmLine('${r.orderId}')">✕</button>` : ''}</small>`).join('')
+          + '</div>';
+      }).join('');
 }
-async function pay(u, v) { await api('setPaid', { groupId: S.g.groupId, userId: u, paid: v }, true); S.orders.forEach(o => { if (o.userId === u) o.paid = v; }); }
-async function rmLine(id) { if (await ask('刪除這個品項？')) { await api('removeLine', { orderId: id }); openGroup(S.g.groupId, 'stat'); } }
+
+async function pay(u, v) {
+  // 先更新前端狀態並立刻重繪（立即出現刪除線並往下排），背景同步寫入試算表
+  S.orders.forEach(o => { if (o.userId === u) o.paid = v; });
+  rStat();
+  await api('setPaid', { groupId: S.g.groupId, userId: u, paid: v }, true);
+}
 
 /* 管理（主揪） */
 function rMgr() {
