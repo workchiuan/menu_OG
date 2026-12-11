@@ -110,10 +110,20 @@ function getGid() {
 /* ---------- 團購清單 ---------- */
 async function showList() {
   clearInterval(timer); S.g = null; S.groups = await api('listGroups', { ctx: S.ctx });
-  $('#app').innerHTML = `<header><h1>🍱 揪團點餐</h1><small style="color:#fff">${S.ctx ? '本聊天室的團購' : '我的團購'}</small></header><main>`
-    + (S.groups.map(g => `<div class="card" onclick="openGroup('${g.groupId}')"><b>${esc(g.store)}</b>${badge(g)}<small>主揪 ${esc(g.ownerName)}・截止 ${fmt(g.deadline)}</small></div>`).join('') || '<p class="empty">目前沒有團購</p>')
-    + `<button class="btn" onclick="showCreate()">＋ 開新團</button></main>`;
+  const openList = S.groups.filter(g => g.open);
+  const closedList = S.groups.filter(g => !g.open);
+  const card = (g, dim) => `<div class="card" style="${dim ? 'opacity:.65' : ''}" onclick="openGroup('${g.groupId}')"><b>${esc(g.store)}</b>${badge(g)}<small>主揪 ${esc(g.ownerName)}・截止 ${fmt(g.deadline)}</small></div>`;
+
+  $('#app').innerHTML = `<header><h1>🍱 揪團點餐</h1><small style="color:#fff">團購列表</small></header><main>`
+    + `<button class="btn" onclick="showCreate()">＋ 開新團</button>`
+    + `<h3>🔥 進行中（${openList.length}）</h3>`
+    + (openList.map(g => card(g, false)).join('') || '<p class="empty">目前沒有進行中的團購</p>')
+    + (closedList.length
+        ? `<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--sub);font-size:15px;font-weight:700;padding:4px 0">📁 已結單（${closedList.length}）</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">${closedList.map(g => card(g, true)).join('')}</div></details>`
+        : '')
+    + `</main>`;
 }
+
 
 /* ---------- 團購頁 ---------- */
 async function openGroup(id, tab) {
