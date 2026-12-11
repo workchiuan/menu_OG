@@ -46,7 +46,7 @@ h3{margin:8px 0 0;font-size:15px;color:var(--sub)}[hidden]{display:none!importan
 const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macros/s/AKfycbwPegfn0pU4GzHdavINRCLhWGVYTis9ia-qZET6b3xxucVHlt1C3N8VUrhQJlcueUMjSQ/exec';
 
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SW = ['正常糖','少糖','半糖','微糖','一分糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
 const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
 let timer, sending = false;
