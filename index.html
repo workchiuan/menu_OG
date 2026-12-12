@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>揪團點餐</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
 :root{--bg:#fff7ed;--card:#fff;--tx:#1f2937;--sub:#6b7280;--pri:#f97316;--ln:#fde4cf;color-scheme:light dark}
@@ -141,7 +143,6 @@ function getGid() {
   try {
     await liff.init({ liffId: LIFF_ID });
     if (!liff.isLoggedIn()) { liff.login(); return; }
-    await liff.getProfile();
     const c = liff.getContext() || {};
     S.ctx = c.groupId || c.roomId || '';
     const gid = getGid();
@@ -149,14 +150,22 @@ function getGid() {
       await openGroup(gid);
       return;
     }
-    S.groups = await api('listGroups', { ctx: S.ctx });
     await showList();
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
 /* ---------- 團購清單 ---------- */
 async function showList() {
-  clearInterval(timer); S.g = null; S.groups = await api('listGroups', { ctx: S.ctx });
+  clearInterval(timer); S.g = null;
+  const key = 'lg:' + S.ctx; let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+  if (Array.isArray(cached)) { S.groups = cached; renderList(); }
+  try { S.groups = await api('listGroups', { ctx: S.ctx }, !!cached); }
+  catch (e) { if (cached) return; throw e; }
+  try { localStorage.setItem(key, JSON.stringify(S.groups)); } catch (e) {}
+  if (!S.g) renderList();
+}
+function renderList() {
   const openList = S.groups.filter(g => g.open);
   const closedList = S.groups.filter(g => !g.open);
   const card = (g, dim) => `<div class="card" style="${dim ? 'opacity:.65' : ''}" onclick="openGroup('${g.groupId}')"><b>${esc(g.store)}</b>${badge(g)}<small>主揪 ${esc(g.ownerName)}・截止 ${fmt(g.deadline)}</small></div>`;
