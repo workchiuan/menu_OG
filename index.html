@@ -69,7 +69,7 @@ async function api(action, p = {}, quiet) {
       body: JSON.stringify({ ...p, action, token: liff.getAccessToken() }) });
     const j = await r.json(); if (!j.ok) throw new Error(j.error); return j.data;
   } catch (e) { toast(e.message === 'Failed to fetch' ? '網路連線失敗，請稍後再試' : e.message); throw e; }
-  finally { $('#mask').hidden = true; }
+  finally { if (!quiet) $('#mask').hidden = true; }
 }
 
 function ask(msg) {
@@ -132,6 +132,10 @@ const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return (s >= 3
 const badge = g => g.open ? '<span class="tag ok">進行中</span>' : '<span class="tag">已結單</span>';
 const po = o => { try { const x = JSON.parse(o.opts || '{}'); return [x.s, x.i, x.h, o.note].filter(Boolean).join('・'); } catch (e) { return o.note || ''; } };
 
+/* 記住目前所在的團與分頁：頁面被系統回收、重新載入（例如選照片後）時，回到原本的畫面而不是首頁 */
+const saveView = () => { try { localStorage.setItem('view', JSON.stringify({ gid: S.g.groupId, tab: S.tab, t: Date.now() })); } catch (e) {} };
+const clearView = () => { try { localStorage.removeItem('view'); } catch (e) {} };
+
 function getGid() {
   const direct = new URLSearchParams(location.search).get('gid');
   if (direct) return direct;
@@ -156,20 +160,23 @@ function getGid() {
       await openGroup(gid);
       return;
     }
+    let v = null; try { v = JSON.parse(localStorage.getItem('view')); } catch (e) {}
+    if (v && v.gid && Date.now() - v.t < 30 * 60 * 1000) { try { await openGroup(v.gid, v.tab); return; } catch (e) { clearView(); } }
     await showList();
   } catch (e) { $('#app').innerHTML = `<p class="empty" style="margin-top:30vh">啟動失敗：${esc(e.message)}<br>請從 LINE 重新開啟</p>`; }
 })();
 
 /* ---------- 團購清單 ---------- */
+let nav = 0;   // 每次換畫面就加一；較早發出的請求回來時，若畫面已換掉就不再渲染
 async function showList() {
-  clearInterval(timer); S.g = null;
+  const my = ++nav; clearInterval(timer); S.g = null; clearView();
   const key = 'lg:' + S.ctx; let cached = null;
   try { cached = JSON.parse(localStorage.getItem(key)); } catch (e) {}
   if (Array.isArray(cached)) { S.groups = cached; renderList(); }
   try { S.groups = await api('listGroups', { ctx: S.ctx }, !!cached); }
   catch (e) { if (cached) return; throw e; }
   try { localStorage.setItem(key, JSON.stringify(S.groups)); } catch (e) {}
-  if (!S.g) renderList();
+  if (my === nav) renderList();
 }
 function renderList() {
   const openList = S.groups.filter(g => g.open);
@@ -188,7 +195,9 @@ function renderList() {
 
 /* ---------- 團購頁 ---------- */
 async function openGroup(id, tab) {
+  const my = ++nav;
   const d = await api('getGroup', { groupId: id });
+  if (my !== nav) return;
   S.g = d.group; S.menu = d.menu; S.orders = d.orders; S.cart = {}; S.tab = tab || 'order';
   d.orders.filter(o => o.userId === S.g.me).forEach(o => { let x = {}; try { x = JSON.parse(o.opts || '{}'); } catch (e) {} S.cart[o.itemId] = { qty: o.qty, ...x, note: o.note }; });
   if (!S.nick) { try { S.nick = localStorage.getItem('nick') || ''; } catch (e) {} }
@@ -196,6 +205,7 @@ async function openGroup(id, tab) {
   renderGroup(); clearInterval(timer); timer = setInterval(tick, 1000);
 }
 function renderGroup() {
+  saveView();
   const g = S.g, tabs = [['order', '點餐'], ['mine', '我的'], ['stat', '統計']].concat(g.isOwner ? [['mgr', '管理']] : []);
   $('#app').innerHTML = `<header>
     <div class="r">
@@ -366,7 +376,7 @@ async function delG() { if (await ask('會一併刪除所有訂單，確定？')
 const m2t = menu => (menu || []).map(m => m.name + ' ' + m.price).join('\n');
 const t2m = t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.+?)[\s:：,，$]*\$?(\d+)\s*元?$/); return m ? { name: m[1].trim(), price: +m[2] } : null; }).filter(Boolean);
 function showCreate(pre = {}) {
-  clearInterval(timer); S.g = null; window._mf = []; const hist = (S.groups || []).filter(g => g.isOwner && g.menu);
+  nav++; clearInterval(timer); S.g = null; clearView(); window._mf = []; const hist = (S.groups || []).filter(g => g.isOwner && g.menu);
   $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>開新團</h1></header><main>
   <label>店家名稱<input id="st" maxlength="40" value="${esc(pre.store || '')}"></label>
   <label class="item" style="flex-direction:row;align-items:center;gap:10px;cursor:pointer;color:var(--tx);font-weight:700">
