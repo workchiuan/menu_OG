@@ -50,7 +50,7 @@ const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macr
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SW = ['正常糖','少糖','半糖','微糖','一分糖','無糖'], IC = ['正常冰','少冰','微冰','去冰','溫','熱'];
-const S = { ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
+const S = { nick: '', ctx: '', tab: 'order', cart: {}, groups: null, g: null, menu: [], orders: [] };
 let timer, sending = false;
 
 /* ---------- 共用 ---------- */
@@ -185,6 +185,8 @@ async function openGroup(id, tab) {
   const d = await api('getGroup', { groupId: id });
   S.g = d.group; S.menu = d.menu; S.orders = d.orders; S.cart = {}; S.tab = tab || 'order';
   d.orders.filter(o => o.userId === S.g.me).forEach(o => { let x = {}; try { x = JSON.parse(o.opts || '{}'); } catch (e) {} S.cart[o.itemId] = { qty: o.qty, ...x, note: o.note }; });
+  if (!S.nick) { try { S.nick = localStorage.getItem('nick') || ''; } catch (e) {} }
+  if (!S.nick) { const m = d.orders.find(o => o.userId === S.g.me); if (m) S.nick = m.userName || ''; }
   renderGroup(); clearInterval(timer); timer = setInterval(tick, 1000);
 }
 function renderGroup() {
@@ -210,7 +212,8 @@ function tick() {
 const sel = (id, k, label, arr, c) => `<select ${S.g.open ? '' : 'disabled'} onchange="S.cart['${id}'].${k}=this.value"><option value="">${label}</option>${arr.map(x => `<option ${c[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
 function rOrder() {
   const dis = !S.g.open ? 'disabled' : '';
-  $('#body').innerHTML = S.menu.map(m => { const c = S.cart[m.id] || { qty: 0 };
+  const nameBox = S.g.open ? `<div class="item"><div class="r"><b>點餐姓名</b></div><div class="opt"><input id="nick" placeholder="不填則使用 LINE 名稱" maxlength="20" value="${esc(S.nick)}" oninput="S.nick=this.value;try{localStorage.setItem('nick',this.value)}catch(e){}"></div></div>` : '';
+  $('#body').innerHTML = nameBox + S.menu.map(m => { const c = S.cart[m.id] || { qty: 0 };
     return `<div class="item"><div class="r"><div><b>${esc(m.name)}</b><small>$${m.price}</small></div>
     <div class="step"><button ${dis} onclick="chg('${m.id}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${m.id}',1)">＋</button></div></div>
     ${c.qty ? `<div class="opt">${S.g.isDrink ? sel(m.id, 's', '甜度', SW, c) + sel(m.id, 'i', '冰塊', IC, c) : ''}<input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${m.id}'].note=this.value"></div>` : ''}</div>`; }).join('');
@@ -221,7 +224,7 @@ function chg(id, d) { const c = S.cart[id] || (S.cart[id] = { qty: 0 }); c.qty =
 const cartItems = () => Object.entries(S.cart).map(([itemId, c]) => ({ itemId, qty: c.qty, opts: JSON.stringify({ s: c.s || '', i: c.i || '', h: c.h || '' }), note: c.note || '' }));
 async function save(items, msg) {
   if (sending) return; sending = true;
-  try { await api('saveOrder', { groupId: S.g.groupId, items }); toast(msg); await openGroup(S.g.groupId, 'mine'); }
+  try { await api('saveOrder', { groupId: S.g.groupId, items, nick: (S.nick || '').trim().slice(0, 20) }); toast(msg); await openGroup(S.g.groupId, 'mine'); }
   catch (e) {} finally { sending = false; }
 }
 async function submit() {
