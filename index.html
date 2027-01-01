@@ -44,8 +44,8 @@ h3{margin:8px 0 0;font-size:15px;color:var(--sub)}[hidden]{display:none!importan
 <div class="mask" id="mask" hidden>處理中，請稍候…</div>
 
 <script>
-// 由 GAS doGet 注入目前部署的網址與 LIFF ID。
-const LIFF_ID = '<?= LIFF_ID ?>', API_URL = '<?= API_URL ?>';
+// 由 GAS doGet 注入；若改放靜態空間，請手動填入
+const LIFF_ID = '2013113676-wwnWIObe', API_URL = 'https://script.google.com/macros/s/AKfycbwPegfn0pU4GzHdavINRCLhWGVYTis9ia-qZET6b3xxucVHlt1C3N8VUrhQJlcueUMjSQ/exec';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -235,7 +235,6 @@ function rOrder() {
     const configs = Object.entries(S.cart).filter(([, c]) => c.itemId === m.id);
     return `<div class="item"><div class="r"><div><b>${esc(m.name)}</b><small>基本價 $${m.price}</small></div>
       <button class="btn2" style="width:auto" ${dis} onclick="addConfig('${m.id}')">＋ 選擇</button></div>
-      ${!configs.length && ((S.g.addons || []).length || (S.g.noodles || []).length) ? '<small>選擇品項後可設定加購與麵種</small>' : ''}
       ${configs.map(([key, c]) => `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:10px">
         <div class="r"><small>每份 $${unitPrice(c)}</small><div class="step"><button ${dis} onclick="chg('${key}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${key}',1)">＋</button></div></div>
         <div class="opt">${S.g.isDrink ? sel(key, 's', '甜度', SW, c) + sel(key, 'i', '冰塊', IC, c) : ''}
@@ -406,15 +405,6 @@ async function doCreate() {
   if (!$('#st').value.trim()) return toast('請輸入店家名稱');
   if (!(dl > Date.now())) return toast('截止時間必須晚於現在');
   if (!menu.length) return toast('菜單格式有誤，請用「品名 價格」每行一項');
-  if (addons.length || noodles.length) {
-    try {
-      const f = await api('features', {}, true);
-      if (!f || f.menuOptions !== 1) return toast('請先更新 GAS 部署版本，後端尚未支援加購與麵種');
-    } catch (e) {
-      if (e.message === '未知的動作') toast('請先更新 GAS 部署版本，後端尚未支援加購與麵種');
-      return;
-    }
-  }
   const r = await api('createGroup', { ctx: S.ctx, store: $('#st').value, deadline: dl, menu, addons, noodles, isDrink: $('#isDrk').checked });
   S.groups = null; toast('🎉 開團成功'); openGroup(r.groupId);
 }
