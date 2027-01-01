@@ -238,7 +238,7 @@ function rOrder() {
       ${configs.map(([key, c]) => `<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:10px">
         <div class="r"><small>每份 $${unitPrice(c)}</small><div class="step"><button ${dis} onclick="chg('${key}',-1)">−</button><span>${c.qty}</span><button ${dis} onclick="chg('${key}',1)">＋</button></div></div>
         <div class="opt">${S.g.isDrink ? sel(key, 's', '甜度', SW, c) + sel(key, 'i', '冰塊', IC, c) : ''}
-        ${(S.g.noodles || []).length ? `<select ${dis} onchange="changeNoodle('${key}',this.value)"><option value="">麵種（不選）</option>${S.g.noodles.map(n => `<option value="${n.id}" ${c.n === n.id ? 'selected' : ''}>${esc(n.name)} +$${n.price}</option>`).join('')}</select>` : ''}
+        ${(S.g.noodles || []).length ? `<select ${dis} onchange="changeNoodle('${key}',this.value)"><option value="">種類</option>${S.g.noodles.map(n => `<option value="${n.id}" ${c.n === n.id ? 'selected' : ''}>${esc(n.name)} +$${n.price}</option>`).join('')}</select>` : ''}
         ${(S.g.addons || []).map(a => `<label style="flex-direction:row;align-items:center"><input type="checkbox" ${dis} ${(c.a || []).includes(a.id) ? 'checked' : ''} onchange="toggleAddon('${key}','${a.id}',this.checked)">${esc(a.name)} +$${a.price}</label>`).join('')}
         <input placeholder="備註" maxlength="50" value="${esc(c.note || '')}" ${dis} oninput="S.cart['${key}'].note=this.value"></div></div>`).join('')}</div>`;
   }).join('');
@@ -377,7 +377,7 @@ function showCreate(pre = {}) {
   <div class="row"><button class="btn2" onclick="aiText()">✨ AI 整理文字</button><label class="btn2" style="color:var(--pri);font-size:16px">📷 AI 辨識圖片<input type="file" accept="image/*" hidden onchange="aiImg(this)"></label></div>
   <label>加購選項（每行一項，可留空）<textarea id="addons" rows="3" placeholder="加大 10
 焗烤 30">${esc(m2t(pre.addons))}</textarea></label>
-  <label>麵種選項（每行一項，可留空）<textarea id="noodles" rows="3" placeholder="直麵
+  <label>選項（每行一項，可留空）<textarea id="noodles" rows="3" placeholder="直麵
 筆尖
 螺旋">${esc(m2t(pre.noodles))}</textarea></label>
   <small>支援「加大 10」、「加大+$10」、「加大（+10元）」。只寫名稱（如「直麵」）或填 0 表示不加價。空行與行尾反斜線會忽略。</small>
