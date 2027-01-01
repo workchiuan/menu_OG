@@ -356,6 +356,12 @@ async function delG() { if (await ask('會一併刪除所有訂單，確定？')
 /* ---------- 開團 ---------- */
 const m2t = menu => (menu || []).map(m => m.name + ' ' + m.price).join('\n');
 const t2m = t => t.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.+?)[\s:：,，$]*\$?(\d+)\s*元?$/); return m ? { name: m[1].trim(), price: +m[2] } : null; }).filter(Boolean);
+// 選項可省略加價，視為 0 元。也接受行尾的反斜線。
+const optionLines = t => t.split(/\r?\n/).map(l => l.trim().replace(/\\+$/, '').trim()).filter(Boolean);
+const parseOptions = t => optionLines(t).map(l => {
+  const m = l.match(/^(.+?)(?:\s*[（(]\s*\+?\s*[$＄]?\s*(\d+)\s*元?\s*[）)]|(?:\s*[+＋$＄:：,，]\s*[$＄]?\s*|\s+)(\d+)\s*元?)$/);
+  return m ? { name: m[1].trim(), price: +(m[2] || m[3]) } : { name: l, price: 0 };
+});
 function showCreate(pre = {}) {
   clearInterval(timer); S.g = null; const hist = (S.groups || []).filter(g => g.isOwner && g.menu);
   $('#app').innerHTML = `<header><a onclick="showList()">‹ 返回</a><h1>開新團</h1></header><main>
@@ -369,10 +375,12 @@ function showCreate(pre = {}) {
   <label>菜單（每行：品名 價格）<textarea id="mn" rows="9" placeholder="珍珠奶茶 55
 雞腿便當 100">${esc(m2t(pre.menu))}</textarea></label>
   <div class="row"><button class="btn2" onclick="aiText()">✨ AI 整理文字</button><label class="btn2" style="color:var(--pri);font-size:16px">📷 AI 辨識圖片<input type="file" accept="image/*" hidden onchange="aiImg(this)"></label></div>
-  <label>加購選項（每行：名稱 加價，可留空）<textarea id="addons" rows="3" placeholder="加大 10
+  <label>加購選項（每行一項，可留空）<textarea id="addons" rows="3" placeholder="加大 10
 焗烤 30">${esc(m2t(pre.addons))}</textarea></label>
-  <label>麵種選項（每行：名稱 加價，可填 0 元）<textarea id="noodles" rows="3" placeholder="直麵 0
-筆管麵 10">${esc(m2t(pre.noodles))}</textarea></label>
+  <label>麵種選項（每行一項，可留空）<textarea id="noodles" rows="3" placeholder="直麵
+筆尖
+螺旋">${esc(m2t(pre.noodles))}</textarea></label>
+  <small>支援「加大 10」、「加大+$10」、「加大（+10元）」。只寫名稱（如「直麵」）或填 0 表示不加價。空行與行尾反斜線會忽略。</small>
   <small>加購可複選，麵種可單選。以上選項適用於本團所有品項。</small>
   <button class="btn" onclick="doCreate()">開團</button></main>`;
   window._h = hist;
@@ -392,9 +400,7 @@ function img2b64(f) { return new Promise(ok => { const im = new Image(); im.onlo
 async function aiImg(inp) { if (!inp.files[0]) return; $('#mn').value = m2t(await api('parseMenu', { image: await img2b64(inp.files[0]), mime: 'image/jpeg' })); toast('已辨識，請確認價格'); }
 async function doCreate() {
   const menu = t2m($('#mn').value), dl = new Date($('#dl').value).getTime();
-  const addons = t2m($('#addons').value), noodles = t2m($('#noodles').value);
-  const lines = t => t.split('\n').filter(l => l.trim()).length;
-  if (addons.length !== lines($('#addons').value) || noodles.length !== lines($('#noodles').value)) return toast('選項格式有誤，請用「名稱 加價」每行一項');
+  const addons = parseOptions($('#addons').value), noodles = parseOptions($('#noodles').value);
   if (addons.length > 100 || noodles.length > 100) return toast('加購與麵種各最多 100 項');
   if (!$('#st').value.trim()) return toast('請輸入店家名稱');
   if (!(dl > Date.now())) return toast('截止時間必須晚於現在');
